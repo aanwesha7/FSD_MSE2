@@ -1,441 +1,309 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import "./App.css";
 
-const BASE = "https://fs-d-0rd3.onrender.com/api";
+const API = "http://localhost:5000/api";
 
-// ─── helpers ────────────────────────────────────────────────────────────────
-const authHeader = (token) => ({ Authorization: `Bearer ${token}` });
+export default function App() {
+  const [page, setPage] = useState("login");
+  const [token, setToken] = useState(localStorage.getItem("token") || "");
+  const [user, setUser] = useState(null);
+  const [items, setItems] = useState([]);
+  const [msg, setMsg] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [editItem, setEditItem] = useState(null);
 
-// ─── tiny icon components ────────────────────────────────────────────────────
-const Icon = ({ d, size = 18 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-  </svg>
-);
-const UserIcon    = () => <Icon d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" />;
-const LockIcon    = () => <Icon d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4" />;
-const MailIcon    = () => <Icon d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zM22 6l-10 7L2 6" />;
-const EditIcon    = () => <Icon d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />;
-const TrashIcon   = () => <Icon d="M3 6h18M19 6l-1 14H6L5 6M10 11v6M14 11v6M9 6V4h6v2" />;
-const PlusIcon    = () => <Icon d="M12 5v14M5 12h14" />;
-const GradIcon    = () => <Icon d="M22 10v6M2 10l10-5 10 5-10 5-10-5zM6 12v5c3 3 9 3 12 0v-5" />;
-const PhoneIcon   = () => <Icon d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13.5 19.79 19.79 0 0 1 1.61 4.9a2 2 0 0 1 1.99-2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 10.09a16 16 0 0 0 6 6l.94-.94a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 17.42z" />;
-const SearchIcon  = () => <Icon d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />;
-const LogoutIcon  = () => <Icon d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />;
-
-// ─── Auth Pages ──────────────────────────────────────────────────────────────
-function AuthPage({ onLogin }) {
-  const [mode, setMode]       = useState("login"); // "login" | "register"
-  const [form, setForm]       = useState({ name: "", email: "", password: "" });
-  const [error, setError]     = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      if (mode === "register") {
-        await axios.post(`${BASE}/auth/register`, form);
-        setMode("login");
-        setForm({ name: "", email: "", password: "" });
-      } else {
-        const res = await axios.post(`${BASE}/auth/login`, {
-          email: form.email,
-          password: form.password,
-        });
-        localStorage.setItem("token", res.data.token);
-        localStorage.setItem("userName", res.data.user?.name || "Admin");
-        onLogin(res.data.token, res.data.user?.name || "Admin");
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="auth-bg">
-      <div className="auth-card">
-        <div className="auth-brand">
-          <span className="brand-icon"><GradIcon /></span>
-          <h1>EduTrack</h1>
-          <p>Student Record Management</p>
-        </div>
-
-        <div className="auth-tabs">
-          <button className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign In</button>
-          <button className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setError(""); }}>Register</button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="auth-form">
-          {mode === "register" && (
-            <div className="field">
-              <span className="field-icon"><UserIcon /></span>
-              <input name="name" placeholder="Full Name" value={form.name} onChange={handleChange} required autoComplete="off" />
-            </div>
-          )}
-          <div className="field">
-            <span className="field-icon"><MailIcon /></span>
-            <input name="email" type="email" placeholder="Email Address" value={form.email} onChange={handleChange} required />
-          </div>
-          <div className="field">
-            <span className="field-icon"><LockIcon /></span>
-            <input name="password" type="password" placeholder="Password" value={form.password} onChange={handleChange} required />
-          </div>
-
-          {error && <p className="auth-error">{error}</p>}
-
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? <span className="spinner" /> : (mode === "login" ? "Sign In" : "Create Account")}
-          </button>
-        </form>
-
-        <p className="auth-switch">
-          {mode === "login" ? "Don't have an account? " : "Already registered? "}
-          <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
-            {mode === "login" ? "Register here" : "Sign in"}
-          </button>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-// ─── Student Form Modal ───────────────────────────────────────────────────────
-function StudentModal({ student, onClose, onSave, token }) {
-  const blank = { name: "", email: "", rollNo: "", department: "", year: "", phone: "", gpa: "" };
-  const [form, setForm]   = useState(student || blank);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
-    try {
-      if (student?._id) {
-        await axios.put(`${BASE}/students/${student._id}`, form, { headers: authHeader(token) });
-      } else {
-        await axios.post(`${BASE}/students`, form, { headers: authHeader(token) });
-      }
-      onSave();
-    } catch (err) {
-      setError(err.response?.data?.message || "Failed to save student.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>{student?._id ? "Edit Student" : "Add New Student"}</h2>
-          <button className="close-btn" onClick={onClose}>✕</button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="student-form">
-          <div className="form-grid">
-            <div className="field">
-              <label>Full Name</label>
-              <div className="field-wrap">
-                <span className="field-icon"><UserIcon /></span>
-                <input name="name" placeholder="Student name" value={form.name} onChange={handleChange} required />
-              </div>
-            </div>
-            <div className="field">
-              <label>Email</label>
-              <div className="field-wrap">
-                <span className="field-icon"><MailIcon /></span>
-                <input name="email" type="email" placeholder="student@edu.com" value={form.email} onChange={handleChange} required />
-              </div>
-            </div>
-            <div className="field">
-              <label>Roll Number</label>
-              <div className="field-wrap">
-                <span className="field-icon"><GradIcon /></span>
-                <input name="rollNo" placeholder="e.g. CS2024001" value={form.rollNo} onChange={handleChange} required />
-              </div>
-            </div>
-            <div className="field">
-              <label>Department</label>
-              <div className="field-wrap">
-                <span className="field-icon"><GradIcon /></span>
-                <select name="department" value={form.department} onChange={handleChange} required>
-                  <option value="">Select Department</option>
-                  {["Computer Science","Electronics","Mechanical","Civil","Information Technology","Electrical","Mathematics","Physics"].map(d => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label>Year</label>
-              <div className="field-wrap">
-                <span className="field-icon"><GradIcon /></span>
-                <select name="year" value={form.year} onChange={handleChange} required>
-                  <option value="">Select Year</option>
-                  {["1st Year","2nd Year","3rd Year","4th Year"].map(y => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label>Phone</label>
-              <div className="field-wrap">
-                <span className="field-icon"><PhoneIcon /></span>
-                <input name="phone" placeholder="+91 XXXXX XXXXX" value={form.phone} onChange={handleChange} />
-              </div>
-            </div>
-            <div className="field full">
-              <label>GPA / CGPA</label>
-              <div className="field-wrap">
-                <span className="field-icon"><GradIcon /></span>
-                <input name="gpa" type="number" step="0.01" min="0" max="10" placeholder="e.g. 8.75" value={form.gpa} onChange={handleChange} />
-              </div>
-            </div>
-          </div>
-
-          {error && <p className="form-error">{error}</p>}
-
-          <div className="modal-actions">
-            <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={loading}>
-              {loading ? <span className="spinner" /> : (student?._id ? "Update Student" : "Add Student")}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ─── Dashboard ───────────────────────────────────────────────────────────────
-function Dashboard({ token, userName, onLogout }) {
-  const [students, setStudents] = useState([]);
-  const [search, setSearch]     = useState("");
-  const [dept, setDept]         = useState("All");
-  const [modal, setModal]       = useState(null); // null | "add" | student obj
-  const [loading, setLoading]   = useState(true);
-  const [deleteId, setDeleteId] = useState(null);
-
-  const fetchStudents = async () => {
-    setLoading(true);
-    try {
-      const res = await axios.get(`${BASE}/students`, { headers: authHeader(token) });
-      setStudents(res.data);
-    } catch {
-      // handle silently
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchStudents(); }, []);
-
-  const handleDelete = async (id) => {
-    try {
-      await axios.delete(`${BASE}/students/${id}`, { headers: authHeader(token) });
-      fetchStudents();
-    } catch { /* handle */ }
-    setDeleteId(null);
-  };
-
-  const departments = ["All", ...new Set(students.map(s => s.department).filter(Boolean))];
-
-  const filtered = students.filter(s => {
-    const q = search.toLowerCase();
-    const matchSearch = s.name?.toLowerCase().includes(q) ||
-      s.email?.toLowerCase().includes(q) ||
-      s.rollNo?.toLowerCase().includes(q);
-    const matchDept = dept === "All" || s.department === dept;
-    return matchSearch && matchDept;
+  const [loginData, setLoginData] = useState({ email: "", password: "" });
+  const [regData, setRegData] = useState({ name: "", email: "", password: "" });
+  const [itemForm, setItemForm] = useState({
+    itemName: "", description: "", type: "Lost",
+    location: "", contactInfo: ""
   });
 
-  const stats = [
-    { label: "Total Students", value: students.length, color: "stat-blue" },
-    { label: "Departments",    value: departments.length - 1, color: "stat-teal" },
-    { label: "Avg GPA",        value: students.length
-        ? (students.reduce((a, s) => a + (parseFloat(s.gpa) || 0), 0) / students.length).toFixed(2)
-        : "—", color: "stat-amber" },
-  ];
+  useEffect(() => {
+    if (token) fetchDashboard(token);
+  }, []);
+
+  const showMsg = (m) => {
+    setMsg(m);
+    setTimeout(() => setMsg(""), 3000);
+  };
+
+  const headers = { Authorization: `Bearer ${token}` };
+
+  // ── Fetch Dashboard ──
+  const fetchDashboard = async (t) => {
+    try {
+      const res = await axios.get(`${API}/dashboard`, {
+        headers: { Authorization: `Bearer ${t}` }
+      });
+      setUser(res.data.user);
+      setPage("dashboard");
+      fetchItems(t);
+    } catch {
+      localStorage.removeItem("token");
+      setToken("");
+      setPage("login");
+    }
+  };
+
+  // ── Fetch All Items ──
+  const fetchItems = async (t) => {
+    try {
+      const res = await axios.get(`${API}/items`, {
+        headers: { Authorization: `Bearer ${t || token}` }
+      });
+      setItems(res.data);
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Failed to fetch items");
+    }
+  };
+
+  // ── Register ──
+  const handleRegister = async () => {
+    try {
+      const res = await axios.post(`${API}/register`, regData);
+      showMsg(res.data.message);
+      setPage("login");
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Register failed");
+    }
+  };
+
+  // ── Login ──
+  const handleLogin = async () => {
+    try {
+      const res = await axios.post(`${API}/login`, loginData);
+      const t = res.data.token;
+      localStorage.setItem("token", t);
+      setToken(t);
+      setUser(res.data.user);
+      showMsg(res.data.message);
+      fetchDashboard(t);
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Login failed");
+    }
+  };
+
+  // ── Add Item ──
+  const handleAddItem = async () => {
+    try {
+      const res = await axios.post(`${API}/items`, itemForm, { headers });
+      showMsg(res.data.message);
+      setItemForm({ itemName: "", description: "", type: "Lost", location: "", contactInfo: "" });
+      fetchItems();
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Failed to add item");
+    }
+  };
+
+  // ── Update Item ──
+  const handleUpdate = async () => {
+    try {
+      const res = await axios.put(`${API}/items/${editItem._id}`, editItem, { headers });
+      showMsg(res.data.message);
+      setEditItem(null);
+      fetchItems();
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Update failed");
+    }
+  };
+
+  // ── Delete Item ──
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this item?")) return;
+    try {
+      const res = await axios.delete(`${API}/items/${id}`, { headers });
+      showMsg(res.data.message);
+      fetchItems();
+    } catch (err) {
+      showMsg(err.response?.data?.message || "Delete failed");
+    }
+  };
+
+  // ── Search ──
+  const handleSearch = async () => {
+    try {
+      if (!searchQuery.trim()) return fetchItems();
+      const res = await axios.get(`${API}/items/search?name=${searchQuery}`, { headers });
+      setItems(res.data);
+    } catch (err) {
+      showMsg("Search failed");
+    }
+  };
+
+  // ── Logout ──
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    setToken("");
+    setUser(null);
+    setItems([]);
+    setPage("login");
+    showMsg("Logged out!");
+  };
 
   return (
-    <div className="dashboard">
-      {/* Sidebar */}
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <span className="brand-icon sm"><GradIcon /></span>
-          <span>EduTrack</span>
-        </div>
-        <nav className="sidebar-nav">
-          <a className="nav-item active"><GradIcon /><span>Students</span></a>
-        </nav>
-        <div className="sidebar-footer">
-          <div className="user-chip">
-            <div className="avatar">{userName?.charAt(0).toUpperCase()}</div>
-            <div>
-              <p className="user-name">{userName}</p>
-              <p className="user-role">Administrator</p>
-            </div>
-          </div>
-          <button className="logout-btn" onClick={onLogout}><LogoutIcon /></button>
-        </div>
-      </aside>
-
-      {/* Main */}
-      <main className="main">
-        <header className="topbar">
-          <div>
-            <h2>Student Records</h2>
-            <p>Manage and track all enrolled students</p>
-          </div>
-          <button className="btn-primary" onClick={() => setModal("add")}>
-            <PlusIcon /> Add Student
-          </button>
-        </header>
-
-        {/* Stats */}
-        <div className="stats-row">
-          {stats.map(s => (
-            <div key={s.label} className={`stat-card ${s.color}`}>
-              <span className="stat-value">{s.value}</span>
-              <span className="stat-label">{s.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Filters */}
-        <div className="filters-bar">
-          <div className="search-wrap">
-            <SearchIcon />
-            <input
-              placeholder="Search by name, email or roll no…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="dept-filters">
-            {departments.map(d => (
-              <button key={d} className={dept === d ? "chip active" : "chip"} onClick={() => setDept(d)}>{d}</button>
-            ))}
+    <div className="app">
+      {/* ══ LOGIN ══ */}
+      {page === "login" && (
+        <div className="card">
+          <h1 className="brand">🔍 Lost & Found</h1>
+          {msg && <div className="msg">{msg}</div>}
+          <div className="form">
+            <h2>Login</h2>
+            <input placeholder="Email"
+              value={loginData.email}
+              onChange={e => setLoginData({ ...loginData, email: e.target.value })} />
+            <input type="password" placeholder="Password"
+              value={loginData.password}
+              onChange={e => setLoginData({ ...loginData, password: e.target.value })} />
+            <button className="btn primary" onClick={handleLogin}>Login</button>
+            <p className="switch">
+              New user? <span onClick={() => setPage("register")}>Register here</span>
+            </p>
           </div>
         </div>
-
-        {/* Table */}
-        <div className="table-wrap">
-          {loading ? (
-            <div className="empty-state"><span className="big-spinner" /></div>
-          ) : filtered.length === 0 ? (
-            <div className="empty-state">
-              <GradIcon />
-              <p>No students found</p>
-              <span>{search ? "Try a different search term" : "Add your first student to get started"}</span>
-            </div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Roll No.</th>
-                  <th>Department</th>
-                  <th>Year</th>
-                  <th>Phone</th>
-                  <th>GPA</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(s => (
-                  <tr key={s._id}>
-                    <td>
-                      <div className="student-cell">
-                        <div className="avatar sm">{s.name?.charAt(0).toUpperCase()}</div>
-                        <div>
-                          <p className="student-name">{s.name}</p>
-                          <p className="student-email">{s.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td><span className="badge">{s.rollNo || "—"}</span></td>
-                    <td>{s.department || "—"}</td>
-                    <td>{s.year || "—"}</td>
-                    <td>{s.phone || "—"}</td>
-                    <td>
-                      {s.gpa
-                        ? <span className={`gpa ${parseFloat(s.gpa) >= 8 ? "gpa-high" : parseFloat(s.gpa) >= 6 ? "gpa-mid" : "gpa-low"}`}>{s.gpa}</span>
-                        : "—"}
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <button className="icon-btn edit" onClick={() => setModal(s)} title="Edit"><EditIcon /></button>
-                        <button className="icon-btn del" onClick={() => setDeleteId(s._id)} title="Delete"><TrashIcon /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        <p className="record-count">{filtered.length} of {students.length} records</p>
-      </main>
-
-      {/* Student Modal */}
-      {modal && (
-        <StudentModal
-          student={modal === "add" ? null : modal}
-          token={token}
-          onClose={() => setModal(null)}
-          onSave={() => { setModal(null); fetchStudents(); }}
-        />
       )}
 
-      {/* Delete Confirm */}
-      {deleteId && (
-        <div className="modal-overlay" onClick={() => setDeleteId(null)}>
-          <div className="confirm-modal" onClick={e => e.stopPropagation()}>
-            <div className="confirm-icon"><TrashIcon /></div>
-            <h3>Delete Student?</h3>
-            <p>This action cannot be undone. The student record will be permanently removed.</p>
-            <div className="modal-actions">
-              <button className="btn-ghost" onClick={() => setDeleteId(null)}>Cancel</button>
-              <button className="btn-danger" onClick={() => handleDelete(deleteId)}>Delete</button>
+      {/* ══ REGISTER ══ */}
+      {page === "register" && (
+        <div className="card">
+          <h1 className="brand">🔍 Lost & Found</h1>
+          {msg && <div className="msg">{msg}</div>}
+          <div className="form">
+            <h2>Register</h2>
+            <input placeholder="Full Name"
+              value={regData.name}
+              onChange={e => setRegData({ ...regData, name: e.target.value })} />
+            <input placeholder="Email"
+              value={regData.email}
+              onChange={e => setRegData({ ...regData, email: e.target.value })} />
+            <input type="password" placeholder="Password"
+              value={regData.password}
+              onChange={e => setRegData({ ...regData, password: e.target.value })} />
+            <button className="btn primary" onClick={handleRegister}>Register</button>
+            <p className="switch">
+              Already registered? <span onClick={() => setPage("login")}>Login here</span>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ══ DASHBOARD ══ */}
+      {page === "dashboard" && (
+        <div className="dashboard-wrap">
+          <div className="topbar">
+            <h1 className="brand">🔍 Lost & Found</h1>
+            <div className="topbar-right">
+              {user && <span className="welcome">👋 {user.name}</span>}
+              <button className="btn danger small" onClick={handleLogout}>Logout</button>
             </div>
           </div>
+
+          {msg && <div className="msg center">{msg}</div>}
+
+          <div className="dashboard-grid">
+            {/* ── Add Item ── */}
+            <div className="card-box">
+              <h3>➕ Report Item</h3>
+              <input placeholder="Item Name"
+                value={itemForm.itemName}
+                onChange={e => setItemForm({ ...itemForm, itemName: e.target.value })} />
+              <input placeholder="Description"
+                value={itemForm.description}
+                onChange={e => setItemForm({ ...itemForm, description: e.target.value })} />
+              <select value={itemForm.type}
+                onChange={e => setItemForm({ ...itemForm, type: e.target.value })}>
+                <option value="Lost">Lost</option>
+                <option value="Found">Found</option>
+              </select>
+              <input placeholder="Location"
+                value={itemForm.location}
+                onChange={e => setItemForm({ ...itemForm, location: e.target.value })} />
+              <input placeholder="Contact Info"
+                value={itemForm.contactInfo}
+                onChange={e => setItemForm({ ...itemForm, contactInfo: e.target.value })} />
+              <button className="btn primary" onClick={handleAddItem}>Add Item</button>
+            </div>
+
+            {/* ── Items List ── */}
+            <div className="card-box wide">
+              <h3>📋 All Items</h3>
+
+              {/* Search */}
+              <div className="search-bar">
+                <input placeholder="Search by name or type..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && handleSearch()} />
+                <button className="btn secondary small" onClick={handleSearch}>Search</button>
+                <button className="btn secondary small" onClick={() => { setSearchQuery(""); fetchItems(); }}>Clear</button>
+              </div>
+
+              {/* Items */}
+              {items.length === 0 ? (
+                <p className="no-items">No items found.</p>
+              ) : (
+                <div className="items-grid">
+                  {items.map(item => (
+                    <div key={item._id} className={`item-card ${item.type === 'Lost' ? 'lost' : 'found'}`}>
+                      <div className="item-header">
+                        <span className="item-name">{item.itemName}</span>
+                        <span className={`badge ${item.type === 'Lost' ? 'badge-lost' : 'badge-found'}`}>
+                          {item.type}
+                        </span>
+                      </div>
+                      <p className="item-desc">{item.description}</p>
+                      <div className="item-meta">
+                        <span>📍 {item.location}</span>
+                        <span>📞 {item.contactInfo}</span>
+                        <span>📅 {new Date(item.date).toLocaleDateString()}</span>
+                        {item.postedBy && <span>👤 {item.postedBy.name}</span>}
+                      </div>
+                      <div className="item-actions">
+                        <button className="btn secondary small"
+                          onClick={() => setEditItem(item)}>✏️ Edit</button>
+                        <button className="btn danger small"
+                          onClick={() => handleDelete(item._id)}>🗑️ Delete</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ── Edit Modal ── */}
+          {editItem && (
+            <div className="modal-overlay" onClick={() => setEditItem(null)}>
+              <div className="modal" onClick={e => e.stopPropagation()}>
+                <h3>✏️ Edit Item</h3>
+                <input placeholder="Item Name"
+                  value={editItem.itemName}
+                  onChange={e => setEditItem({ ...editItem, itemName: e.target.value })} />
+                <input placeholder="Description"
+                  value={editItem.description}
+                  onChange={e => setEditItem({ ...editItem, description: e.target.value })} />
+                <select value={editItem.type}
+                  onChange={e => setEditItem({ ...editItem, type: e.target.value })}>
+                  <option value="Lost">Lost</option>
+                  <option value="Found">Found</option>
+                </select>
+                <input placeholder="Location"
+                  value={editItem.location}
+                  onChange={e => setEditItem({ ...editItem, location: e.target.value })} />
+                <input placeholder="Contact Info"
+                  value={editItem.contactInfo}
+                  onChange={e => setEditItem({ ...editItem, contactInfo: e.target.value })} />
+                <div className="modal-btns">
+                  <button className="btn primary" onClick={handleUpdate}>Update</button>
+                  <button className="btn secondary" onClick={() => setEditItem(null)}>Cancel</button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
   );
-}
-
-// ─── Root App ────────────────────────────────────────────────────────────────
-export default function App() {
-  const [token, setToken]     = useState(localStorage.getItem("token") || "");
-  const [userName, setUserName] = useState(localStorage.getItem("userName") || "");
-
-  const handleLogin = (tok, name) => {
-    setToken(tok);
-    setUserName(name);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("userName");
-    setToken("");
-    setUserName("");
-  };
-
-  if (!token) return <AuthPage onLogin={handleLogin} />;
-  return <Dashboard token={token} userName={userName} onLogout={handleLogout} />;
 }
